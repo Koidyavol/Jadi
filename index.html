@@ -10,31 +10,26 @@
 #hud{position:fixed;inset:0;pointer-events:none;color:#fff}
 #brand{position:absolute;top:calc(env(safe-area-inset-top) + 10px);left:12px;background:#182b22dd;border:2px solid #d8e8bd;padding:7px 10px;box-shadow:3px 3px #0008;font-size:12px}
 #hint{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:12px;background:#182b22cc;border:2px solid #d8e8bd;padding:7px 9px;font-size:10px}
-#joy{position:absolute;left:22px;bottom:calc(env(safe-area-inset-bottom) + 22px);width:142px;height:142px;border-radius:50%;background:#14251dbb;border:3px solid #d8e8bd88;pointer-events:auto;touch-action:none}
-#stick{position:absolute;width:58px;height:58px;left:39px;top:39px;border-radius:50%;background:#d8e8bdcc;border:3px solid #426548;box-shadow:2px 3px #0006}
-#action{position:absolute;right:24px;bottom:calc(env(safe-area-inset-bottom) + 32px);width:70px;height:70px;border-radius:50%;border:3px solid #d8e8bd88;background:#14251dbb;color:#d8e8bd;font-weight:bold;font-size:11px;pointer-events:auto}
-#action:active{background:#4c7555}#coords{position:absolute;left:12px;bottom:calc(env(safe-area-inset-bottom) + 8px);font-size:10px;color:#e7f1d2;text-shadow:1px 1px #000}
-@media(min-width:700px){#joy{width:160px;height:160px}#stick{left:48px;top:48px}}
+#coords{position:absolute;left:12px;bottom:calc(env(safe-area-inset-bottom) + 8px);font-size:10px;color:#e7f1d2;text-shadow:1px 1px #000}
+
 </style>
 </head>
 <body>
 <canvas id="game"></canvas><div id="hud">
-<div id="brand">PIXEL WORLD <span style="color:#b9e27c">RPG</span></div><div id="hint">Jelajahi dunia<br>Joystick / WASD</div>
-<div id="joy"><div id="stick"></div></div><button id="action">INTERAKSI</button><div id="coords">X: 0 · Y: 0</div></div>
-<script>(()=>{const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),joy=document.getElementById('joy'),stick=document.getElementById('stick'),coords=document.getElementById('coords');ctx.imageSmoothingEnabled=false;
+<div id="brand">PIXEL WORLD <span style="color:#b9e27c">RPG</span></div><div id="hint">Karakter menjelajah<br>secara otomatis</div><div id="coords">X: 0 · Y: 0</div></div>
+<script>(()=>{const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),coords=document.getElementById('coords');ctx.imageSmoothingEnabled=false;
 const TILE=16,W=120,H=120;let vw=0,vh=0,dpr=1;function resize(){dpr=Math.min(devicePixelRatio||1,2);vw=innerWidth;vh=innerHeight;canvas.width=vw*dpr;canvas.height=vh*dpr;canvas.style.width=vw+'px';canvas.style.height=vh+'px';ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
 let seed=73921;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}const world=[];for(let y=0;y<H;y++){world[y]=[];for(let x=0;x<W;x++){world[y][x]=(x<2||y<2||x>W-3||y>H-3)?3:(rand()<.075?1:0)}}
 for(let y=0;y<H;y++){let x=Math.floor(W/2+Math.sin(y*.075)*13);for(let dx=-1;dx<=1;dx++)if(x+dx>0&&x+dx<W)world[y][x+dx]=2}
 for(let y=24;y<39;y++)for(let x=72;x<91;x++){let d=((x-81)/9)**2+((y-31)/7)**2;if(d<1)world[y][x]=4;else if(d<1.22)world[y][x]=5}
 for(let y=55;y<68;y++)for(let x=35;x<49;x++)world[y][x]=0;
-const p={x:W*TILE/2,y:H*TILE/2+80,speed:88,dir:'down',frame:0,moving:false};let keys={},vec={x:0,y:0},last=performance.now(),anim=0;
-addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
-function setJoy(e){let r=joy.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=42,len=Math.hypot(dx,dy);if(len>max){dx=dx/len*max;dy=dy/len*max}vec={x:dx/max,y:dy/max};stick.style.transform=`translate(${dx}px,${dy}px)`}
-joy.addEventListener('pointerdown',e=>{joy.setPointerCapture(e.pointerId);setJoy(e)});joy.addEventListener('pointermove',e=>{if(joy.hasPointerCapture(e.pointerId))setJoy(e)});function stop(){vec={x:0,y:0};stick.style.transform='translate(0,0)'}joy.addEventListener('pointerup',stop);joy.addEventListener('pointercancel',stop);document.getElementById('action').addEventListener('pointerdown',e=>e.preventDefault());
+const p={x:W*TILE/2,y:H*TILE/2+80,speed:42,dir:'down',frame:0,moving:false};let wander={x:0,y:1},wanderTimer=1.5,last=performance.now(),anim=0;
+function chooseDirection(){const options=[{x:0,y:-1,d:'up'},{x:0,y:1,d:'down'},{x:-1,y:0,d:'left'},{x:1,y:0,d:'right'},{x:0,y:0,d:'idle'}];for(let i=0;i<8;i++){let o=options[Math.floor(Math.random()*options.length)];if(o.d==='idle'){wander={x:0,y:0};p.moving=false;wanderTimer=0.6+Math.random()*1.6;return}if(!blocked(p.x+o.x*13,p.y+o.y*13+5)){wander={x:o.x,y:o.y};p.dir=o.d;p.moving=true;wanderTimer=1.2+Math.random()*3;return}}wander={x:0,y:0};p.moving=false;wanderTimer=.8}
 function tile(px,py){let x=Math.floor(px/TILE),y=Math.floor(py/TILE);return x<0||y<0||x>=W||y>=H?3:world[y][x]}function blocked(px,py){let t=tile(px,py);return t===1||t===3||t===4}
-function update(dt){let x=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0)+vec.x,y=(keys.arrowdown||keys.s?1:0)-(keys.arrowup||keys.w?1:0)+vec.y,len=Math.hypot(x,y);if(len>1){x/=len;y/=len}p.moving=Math.abs(x)+Math.abs(y)>.08;if(p.moving){p.dir=Math.abs(x)>Math.abs(y)?(x>0?'right':'left'):(y>0?'down':'up')}let nx=p.x+x*p.speed*dt,ny=p.y+y*p.speed*dt;
-if(!blocked(nx-4,p.y+3)&&!blocked(nx+4,p.y+3)&&!blocked(nx-4,p.y+10)&&!blocked(nx+4,p.y+10))p.x=nx;
-if(!blocked(p.x-4,ny+3)&&!blocked(p.x+4,ny+3)&&!blocked(p.x-4,ny+10)&&!blocked(p.x+4,ny+10))p.y=ny;if(p.moving)p.frame+=dt*9;else p.frame=0}
+function update(dt){wanderTimer-=dt;if(wanderTimer<=0)chooseDirection();let x=wander.x,y=wander.y,nx=p.x+x*p.speed*dt,ny=p.y+y*p.speed*dt;
+if(x!==0&&(!blocked(nx-4,p.y+3)&&!blocked(nx+4,p.y+3)&&!blocked(nx-4,p.y+10)&&!blocked(nx+4,p.y+10)))p.x=nx;else if(x!==0){wanderTimer=0}
+if(y!==0&&(!blocked(p.x-4,ny+3)&&!blocked(p.x+4,ny+3)&&!blocked(p.x-4,ny+10)&&!blocked(p.x+4,ny+10)))p.y=ny;else if(y!==0){wanderTimer=0}
+if(p.moving)p.frame+=dt*7;else p.frame=0}
 function drawTile(t,x,y,wx,wy){if(t===0){ctx.fillStyle='#5a9c4d';ctx.fillRect(x,y,16,16);ctx.fillStyle='#6aaa56';if((wx*7+wy*13)%5===0)ctx.fillRect(x+3,y+4,2,2);if((wx+wy)%7===0)ctx.fillRect(x+11,y+10,2,2)}
 if(t===1){ctx.fillStyle='#315d38';ctx.fillRect(x,y,16,16);ctx.fillStyle='#21452c';ctx.fillRect(x+2,y+2,12,10);ctx.fillStyle='#477e40';ctx.fillRect(x+4,y+1,8,8);ctx.fillStyle='#6d4a2c';ctx.fillRect(x+6,y+9,4,7)}
 if(t===2){ctx.fillStyle='#b99a66';ctx.fillRect(x,y,16,16);ctx.fillStyle='#c9ae7d';ctx.fillRect(x+2,y+4,3,2);ctx.fillRect(x+10,y+11,2,2)}
