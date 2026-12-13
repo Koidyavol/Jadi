@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>RTS — Kingdom Frontiers</title>
+<style>
+:root{--bg:#101820;--panel:#1b2934;--edge:#405565;--gold:#f0c76b;--text:#eaf1f5;--muted:#9aafbd;--green:#75d69a;--red:#f07a7a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,Segoe UI,sans-serif;overflow:hidden;touch-action:manipulation}
+header{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 10px;background:#0b1117;border-bottom:1px solid var(--edge);gap:8px}
+.logo{font-weight:900;letter-spacing:1px;color:var(--gold)}.resources{display:flex;gap:9px;font-weight:700;font-size:12px;flex-wrap:wrap}.res{white-space:nowrap}
+main{height:calc(100dvh - 48px);display:grid;grid-template-columns:minmax(0,1fr) 210px}
+#field{position:relative;min-width:0;min-height:0;background:#31543b}canvas{display:block;width:100%;height:100%;touch-action:none}
+aside{background:var(--panel);border-left:1px solid var(--edge);display:flex;flex-direction:column;min-height:0;overflow:auto}
+.section{padding:9px;border-bottom:1px solid var(--edge)}h3{margin:0 0 7px;color:var(--gold);font-size:12px;text-transform:uppercase;letter-spacing:.7px}
+#info{font-size:12px;color:var(--muted);min-height:40px;line-height:1.5}
+.buttons{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+button{border:1px solid var(--edge);background:#263947;color:var(--text);border-radius:7px;padding:8px 5px;font:600 11px system-ui;cursor:pointer;min-height:34px}
+button:active{background:#385264}button:disabled{opacity:.35}
+#message{font-size:11px;color:var(--green);min-height:30px;line-height:1.4}
+#units{font-size:11px;line-height:1.7;color:var(--muted)}
+.bottom{margin-top:auto;padding:8px;display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#071018cc;padding:18px;z-index:4}
+#intro{max-width:420px;background:#1b2934;border:1px solid #657d8c;border-radius:14px;padding:18px;text-align:center;box-shadow:0 10px 35px #0008}
+#intro h1{color:var(--gold);margin:0 0 8px}#intro p{color:#bdcbd4;font-size:13px;line-height:1.55}
+#intro button{font-size:14px;padding:12px 20px}
+#hint{position:absolute;top:8px;left:8px;background:#101820cc;border-radius:6px;padding:5px 8px;font-size:10px;color:#dce8dd;pointer-events:none}
+@media(max-width:620px){main{grid-template-columns:minmax(0,1fr) 138px}.section{padding:6px}.buttons{grid-template-columns:1fr}.resources{gap:5px;font-size:10px}header{padding:0 6px}.logo{font-size:12px}button{font-size:10px;padding:6px 3px}.bottom{padding:5px;grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="logo">⚔ KINGDOM FRONTIERS</div><div class="resources"><span class="res">🌲 <b id="wood">180</b></span><span class="res">🪨 <b id="stone">120</b></span><span class="res">🪙 <b id="gold">220</b></span><span class="res">🌾 <b id="food">160</b></span><span class="res">👥 <b id="pop">4/30</b></span></div></header>
+<main><div id="field"><canvas id="game"></canvas><div id="hint">Tap unit untuk pilih • Tap tanah untuk bergerak</div>
+<div id="overlay"><div id="intro"><h1>KINGDOM FRONTIERS</h1><p>Bangun kerajaan, kumpulkan sumber daya, latih pasukan, dan bertahan dari rival AI. Pilih unit lalu tap lokasi. Tap musuh untuk menyerang. Game strategi real-time, ramah layar sentuh.</p><p>🎯 Misi: hancurkan markas rival sebelum markasmu tumbang.</p><button id="start">MULAI PERMAINAN</button></div></div>
+</div>
+<aside>
+<div class="section"><h3>Selected</h3><div id="info">Pilih unit atau bangunan di peta.</div><div id="message">Siapkan ekonomi kerajaanmu.</div></div>
+<div class="section"><h3>Perintah / Build</h3><div class="buttons" id="actions"></div></div>
+<div class="section"><h3>Pasukan</h3><div id="units">🧑‍🌾 Pekerja: 4<br>🛡 Prajurit: 0<br>🏹 Pemanah: 0</div></div>
+<div class="bottom"><button id="pause">⏸ Jeda</button><button id="speed">⏩ 1×</button><button id="save">💾 Simpan</button><button id="reset">↻ Ulang</button></div>
+</aside></main>
+<script>
+(function(){
+const cv=document.getElementById('game'),ctx=cv.getContext('2d'),field=document.getElementById('field');
+const $=id=>document.getElementById(id);
+let W=0,H=0,scale=1,paused=true,started=false,speed=1,frame=0,selected=null,mode='',message='Siapkan ekonomi kerajaanmu.',won=false,lost=false;
+const world={w:1000,h:700};
+let resources={wood:180,stone:120,gold:220,food:160},popCap=30;
+let units=[],buildings=[],trees=[],rocks=[],berries=[],enemyUnits=[],enemyBuildings=[],nextId=1,enemyTimer=0;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function resize(){W=cv.clientWidth;H=cv.clientHeight;cv.width=Math.floor(W*devicePixelRatio);cv.height=Math.floor(H*devicePixelRatio);ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);scale=Math.min(W/world.w,H/world.h);draw()}
+window.addEventListener('resize',resize);
+function entity(type,x,y,team='player'){return {id:nextId++,type,x,y,team,hp:unitStats[type]?.hp||buildingStats[type]?.hp||100,maxhp:unitStats[type]?.hp||buildingStats[type]?.hp||100,selected:false,task:'idle',target:null,cd:0}}
+const unitStats={worker:{hp:50,damage:3,range:18,rate:1,speed:48,cost:{food:50},label:'Pekerja',emoji:'🧑‍🌾'},soldier:{hp:110,damage:15,range:22,rate:.8,speed:38,cost:{food:70,gold:35},label:'Prajurit',emoji:'🛡'},archer:{hp:65,damage:11,range:105,rate:1.1,speed:40,cost:{food:55,gold:50},label:'Pemanah',emoji:'🏹'}};
+const buildingStats={town:{hp:900,cost:{wood:0,stone:0,gold:0},label:'Markas',emoji:'🏰'},house:{hp:260,cost:{wood:70},label:'Rumah',emoji:'🏠'},barracks:{hp:420,cost:{wood:140,stone:60},label:'Barak',emoji:'⚔️'},tower:{hp:300,cost:{wood:90,stone:100},label:'Menara',emoji:'🗼'},farm:{hp:220,cost:{wood:60},label:'Ladang',emoji:'🌾'},store:{hp:300,cost:{wood:100,stone:40},label:'Gudang',emoji:'📦'}};
+function addUnit(type,x,y,team='player'){let u=entity(type,x,y,team);unitsFor(team).push(u);return u}
+function unitsFor(team){return team==='player'?units:enemyUnits}
+function addBuilding(type,x,y,team='player'){let b=entity(type,x,y,team);(team==='player'?buildings:enemyBuildings).push(b);if(type==='house'&&team==='player')popCap+=5;return b}
+function init(){units=[];buildings=[];trees=[];rocks=[];berries=[];enemyUnits=[];enemyBuildings=[];nextId=1;resources={wood:180,stone:120,gold:220,food:160};popCap=30;frame=0;enemyTimer=0;won=lost=false;selected=null;mode='';addBuilding('town',145,350);for(let i=0;i<4;i++)addUnit('worker',190+i*18,405);addBuilding('town',850,350,'enemy');for(let i=0;i<3;i++)addUnit('soldier',810+i*18,400,'enemy');
+for(let i=0;i<35;i++)trees.push({x:rand(250,760),y:rand(40,650),hp:100});for(let i=0;i<20;i++)rocks.push({x:rand(230,770),y:rand(40,650),hp:100});for(let i=0;i<18;i++)berries.push({x:rand(230,770),y:rand(40,650),amount:180});
+paused=true;started=false; $('overlay').style.display='flex';message='Pilih pekerja lalu gunakan perintah.';renderUI();draw()}
+function rand(a,b){return a+Math.random()*(b-a)}
+function say(t){message=t;$('message').textContent=t}
+function afford(cost){return Object.entries(cost||{}).every(([k,v])=>resources[k]>=v)}
+function pay(cost){for(let k in cost)resources[k]-=cost[k]}
+function count(type,team='player'){return unitsFor(team).filter(u=>u.type===type).length}
+function totalPop(){return units.length}
+function isNear(a,b,r){return dist(a,b)<r}
+function renderUI(){for(let k in resources)$(k).textContent=Math.floor(resources[k]);$('pop').textContent=totalPop()+'/'+popCap;$('units').innerHTML='🧑‍🌾 Pekerja: '+count('worker')+'<br>🛡 Prajurit: '+count('soldier')+'<br>🏹 Pemanah: '+count('archer');renderInfo();renderActions()}
+function renderInfo(){if(!selected){$('info').textContent='Pilih unit atau bangunan di peta.';return}let e=selected;$('info').innerHTML='<b>'+((unitStats[e.type]||buildingStats[e.type]).label)+'</b><br>HP '+Math.ceil(e.hp)+'/'+e.maxhp+'<br>'+ (e.team==='player'?'Kerajaanmu':'Rival AI')+(e.task&&unitStats[e.type]?' • '+e.task:'')}
+function renderActions(){let el=$('actions');el.innerHTML='';let list=[];
+if(selected&&selected.team==='player'){
+if(unitStats[selected.type]){if(selected.type==='worker'){list=[['🌲 Kumpulkan kayu','gatherwood'],['🪨 Tambang batu','gatherstone'],['🌾 Cari makanan','gatherfood'],['🏗 Bangun','buildmenu'],['🚶 Bergerak','move'],['⚔ Serang','attack']]}else list=[['🚶 Bergerak','move'],['⚔ Serang','attack'],['🛡 Jaga markas','guard']]}
+else if(selected.type==='town')list=[['🧑‍🌾 Latih pekerja','trainworker'],['🏠 Rumah','house'],['⚔ Barak','barracks'],['🌾 Ladang','farm'],['📦 Gudang','store']];
+else if(selected.type==='barracks')list=[['🛡 Latih prajurit','trainsoldier'],['🏹 Latih pemanah','trainarcher']];
+else if(selected.type==='tower')list=[['🎯 Mode pertahanan','guard']];
+else if(selected.type==='farm')list=[['🌾 Produksi makanan','farmwork']];
+else list=[['🚶 Pilih pekerja','move']];
+}
+if(mode==='buildmenu')list=[['🏠 Rumah (70 kayu)','place:house'],['⚔ Barak (140 kayu,60 batu)','place:barracks'],['🗼 Menara (90 kayu,100 batu)','place:tower'],['🌾 Ladang (60 kayu)','place:farm'],['📦 Gudang (100 kayu,40 batu)','place:store'],['↩ Batal','cancel']];
+list.forEach(([label,cmd])=>{let b=document.createElement('button');b.textContent=label;b.onclick=()=>action(cmd);el.appendChild(b)});
+if(!list.length){let b=document.createElement('button');b.textContent='Pilih unit';b.disabled=true;el.appendChild(b)}}
+function action(cmd){if(cmd==='cancel'){mode='';renderActions();return}
+if(cmd.startsWith('place:')){mode=cmd; say('Tap peta untuk menempatkan '+buildingStats[cmd.split(':')[1]].label);return}
+if(!selected){say('Pilih unit atau bangunan dulu.');return}
+const e=selected;
+if(cmd==='buildmenu'){mode=cmd;renderActions();say('Pilih bangunan lalu tap area peta.');return}
+if(cmd==='move'||cmd==='attack'||cmd==='guard'){mode=cmd;say(cmd==='move'?'Tap tujuan gerak.':cmd==='attack'?'Tap target musuh.':'Pasukan akan menjaga posisi.');return}
+let type,cost;
+if(cmd==='trainworker'){type='worker';cost=unitStats[type].cost}
+if(cmd==='trainsoldier'){type='soldier';cost=unitStats[type].cost}
+if(cmd==='trainarcher'){type='archer';cost=unitStats[type].cost}
+if(type){if(totalPop()>=popCap){say('Populasi penuh. Bangun rumah.');return}if(!afford(cost)){say('Sumber daya belum cukup.');return}pay(cost);addUnit(type,e.x+28,e.y+28);say(unitStats[type].label+' selesai dilatih.')}
+if(cmd==='gatherwood'||cmd==='gatherstone'||cmd==='gatherfood'){e.task=cmd;e.target=null;say('Pekerja mulai mengumpulkan sumber daya.')}
+if(cmd==='farmwork'){e.task='farmwork';say('Ladang menghasilkan makanan.')}
+renderUI()}
+cv.addEventListener('pointerdown',ev=>{if(!started||paused||won||lost)return;const rect=cv.getBoundingClientRect(),x=(ev.clientX-rect.left)/scale+(world.w-W/scale)/2,y=(ev.clientY-rect.top)/scale+(world.h-H/scale)/2;const pos={x,y};
+if(mode.startsWith('place:')){const type=mode.split(':')[1],cost=buildingStats[type].cost;if(!afford(cost)){say('Resource kurang untuk bangun.');return}if(buildings.some(b=>dist(b,pos)<48)){say('Lokasi terlalu dekat bangunan.');return}pay(cost);addBuilding(type,x,y);mode='';selected=buildings[buildings.length-1];say(buildingStats[type].label+' selesai dibangun.');renderUI();return}
+if(mode==='move'){if(selected){selected.task='move';selected.target=pos}mode='';renderUI();return}
+if(mode==='attack'){if(selected){let enemy=[...enemyUnits,...enemyBuildings].find(e=>dist(e,pos)<40);if(enemy){selected.task='attack';selected.target=enemy}else say('Tap musuh yang ingin diserang.')}mode='';renderUI();return}
+let all=[...units,...buildings,...enemyUnits,...enemyBuildings];let hit=all.filter(e=>dist(e,pos)<(buildingStats[e.type]?36:20)).sort((a,b)=>dist(a,pos)-dist(b,pos))[0];selected=hit||null;mode='';renderUI();});
+function tick(dt){if(paused||!started||won||lost)return;frame+=dt;enemyTimer+=dt;
+for(let u of units){if(u.cd>0)u.cd-=dt;if(u.task==='move'&&u.target){moveTo(u,u.target,dt);if(dist(u,u.target)<4){u.task='idle';u.target=null}}
+if(u.type==='worker'&&u.task.startsWith('gather')){let key=u.task==='gatherwood'?'wood':u.task==='gatherstone'?'stone':'food',pool=key==='wood'?trees:key==='stone'?rocks:berries;if(!u.target||!pool.includes(u.target)||u.target.hp<=0||u.target.amount<=0){u.target=pool.filter(n=>n.hp>0&&(n.amount===undefined||n.amount>0)).sort((a,b)=>dist(u,a)-dist(u,b))[0]}if(u.target){moveTo(u,u.target,dt);if(dist(u,u.target)<25){resources[key]+=dt*5;if(u.target.amount!==undefined)u.target.amount-=dt*5;else u.target.hp-=dt*8}}}
+if(u.task==='farmwork'){resources.food+=dt*4}
+if(u.task==='attack'&&u.target){if(u.target.hp<=0){u.task='idle';u.target=null}else if(dist(u,u.target)>attackRange(u)){moveTo(u,u.target,dt)}else if(u.cd<=0){u.target.hp-=unitStats[u.type].damage;u.cd=unitStats[u.type].rate}}
+}
+for(let e of enemyUnits){if(e.cd>0)e.cd-=dt;let targets=units.filter(u=>dist(e,u)<170);let target=targets.sort((a,b)=>dist(e,a)-dist(e,b))[0]||buildings[0];if(target){if(dist(e,target)>attackRange(e)){moveTo(e,target,dt)}else if(e.cd<=0){target.hp-=unitStats[e.type].damage;e.cd=unitStats[e.type].rate}}}
+for(let t of buildings.filter(b=>b.type==='tower')){let enemy=enemyUnits.find(e=>dist(t,e)<150);if(enemy){enemy.hp-=dt*12}}
+if(enemyTimer>25){enemyTimer=0;if(enemyUnits.length<16){let e=addUnit(Math.random()<.6?'soldier':'archer',850+rand(-20,20),400+rand(-40,40),'enemy');e.task='attack'}} 
+units=units.filter(u=>u.hp>0);buildings=buildings.filter(b=>b.hp>0);enemyUnits=enemyUnits.filter(u=>u.hp>0);enemyBuildings=enemyBuildings.filter(b=>b.hp>0);
+if(selected&&selected.hp<=0)selected=null;
+if(!enemyBuildings.some(b=>b.type==='town')){won=true;paused=true;say('Kemenangan! Markas rival berhasil ditaklukkan.')}
+if(!buildings.some(b=>b.type==='town')){lost=true;paused=true;say('Markasmu tumbang. Coba strategi lain.')}
+renderUI()}
+function moveTo(u,target,dt){let d=dist(u,target);if(d>2){let speed=(unitStats[u.type]?.speed||30)*dt;u.x+=(target.x-u.x)/d*Math.min(speed,d);u.y+=(target.y-u.y)/d*Math.min(speed,d)}}
+function attackRange(u){return unitStats[u.type]?.range||30}
+function draw(){if(!W||!H)return;ctx.clearRect(0,0,W,H);ctx.save();ctx.scale(scale,scale);let ox=(world.w-W/scale)/2,oy=(world.h-H/scale)/2;ctx.translate(-ox,-oy);
+ctx.fillStyle='#3e7047';ctx.fillRect(0,0,world.w,world.h);
+for(let x=0;x<world.w;x+=50)for(let y=0;y<world.h;y+=50){ctx.fillStyle=((x/50+y/50)%2===0)?'#46794c':'#417247';ctx.fillRect(x,y,50,50)}
+ctx.strokeStyle='#ffffff0b';ctx.lineWidth=1;for(let x=0;x<world.w;x+=50){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,world.h);ctx.stroke()}for(let y=0;y<world.h;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(world.w,y);ctx.stroke()}
+trees.forEach(t=>{if(t.hp>0){ctx.fillStyle='#63452d';ctx.fillRect(t.x-4,t.y+3,8,14);ctx.fillStyle='#1e5531';ctx.beginPath();ctx.arc(t.x,t.y,15,0,Math.PI*2);ctx.fill();ctx.fillStyle='#347a42';ctx.beginPath();ctx.arc(t.x-5,t.y-4,9,0,Math.PI*2);ctx.fill()}});
+rocks.forEach(r=>{if(r.hp>0){ctx.fillStyle='#9ba5a5';ctx.beginPath();ctx.moveTo(r.x-12,r.y+9);ctx.lineTo(r.x-8,r.y-7);ctx.lineTo(r.x+3,r.y-13);ctx.lineTo(r.x+13,r.y+1);ctx.lineTo(r.x+9,r.y+10);ctx.closePath();ctx.fill()}});
+berries.forEach(b=>{if(b.amount>0){ctx.fillStyle='#34794b';ctx.beginPath();ctx.arc(b.x,b.y,10,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e8b84b';ctx.beginPath();ctx.arc(b.x-3,b.y-2,3,0,Math.PI*2);ctx.arc(b.x+4,b.y+3,3,0,Math.PI*2);ctx.fill()}});
+[...buildings,...enemyBuildings].forEach(b=>drawBuilding(b));[...units,...enemyUnits].forEach(u=>drawUnit(u));
+ctx.restore()}
+function drawHP(e,w){ctx.fillStyle='#291b1b';ctx.fillRect(e.x-w/2,e.y-29,w,4);ctx.fillStyle=e.team==='enemy'?'#e65e5e':'#65d58b';ctx.fillRect(e.x-w/2,e.y-29,w*clamp(e.hp/e.maxhp,0,1),4)}
+function drawBuilding(b){let s=b.type==='town'?50:b.type==='barracks'?40:b.type==='tower'?27:32;ctx.fillStyle=b.team==='enemy'?'#742e38':'#4a5263';ctx.fillRect(b.x-s/2,b.y-s/2,s,s);ctx.strokeStyle=b.team==='enemy'?'#ff9c9c':'#d7dce5';ctx.lineWidth=2;ctx.strokeRect(b.x-s/2,b.y-s/2,s,s);ctx.font=(s*.7)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(buildingStats[b.type].emoji,b.x,b.y);drawHP(b,s+6);if(selected===b){ctx.strokeStyle='#ffe17a';ctx.lineWidth=3;ctx.strokeRect(b.x-s/2-4,b.y-s/2-4,s+8,s+8)}}
+function drawUnit(u){ctx.fillStyle=u.team==='enemy'?'#9e3f4a':'#426ab2';ctx.beginPath();ctx.arc(u.x,u.y,11,0,Math.PI*2);ctx.fill();ctx.strokeStyle=u.team==='enemy'?'#ffc0c0':'#d9e7ff';ctx.lineWidth=2;ctx.stroke();ctx.font='13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(unitStats[u.type].emoji,u.x,u.y);drawHP(u,25);if(selected===u){ctx.strokeStyle='#ffe17a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(u.x,u.y,16,0,Math.PI*2);ctx.stroke()}}
+function loop(now){let dt=Math.min((now-last)/1000,.05)*speed;last=now;tick(dt);draw();requestAnimationFrame(loop)}let last=performance.now();requestAnimationFrame(loop);
+$('start').onclick=()=>{started=true;paused=false;$('overlay').style.display='none';say('Game berjalan! Pilih pekerja untuk mengumpulkan sumber daya.')};
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'▶ Lanjut':'⏸ Jeda';say(paused?'Permainan dijeda.':'Permainan dilanjutkan.')};
+$('speed').onclick=()=>{speed=speed===1?2:speed===2?3:1;$('speed').textContent='⏩ '+speed+'×'};
+$('save').onclick=()=>{try{localStorage.setItem('kingdom-frontiers-save',JSON.stringify({resources,units,buildings,trees,rocks,berries,enemyUnits,enemyBuildings,popCap,nextId,frame}));say('Permainan disimpan di perangkat.')}catch(e){say('Penyimpanan gagal di browser ini.')}};
+$('reset').onclick=()=>{if(confirm('Mulai ulang permainan dari awal?'))init()};
+resize();init();
+})();
+</script>
+</body></html>
