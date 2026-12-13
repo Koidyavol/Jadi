@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>MAFIA: Blood & Loyalty</title>
+<style>
+:root{--bg:#0b0d10;--panel:#15191e;--panel2:#1c2229;--line:#343c45;--text:#e8e9e7;--muted:#9ba5ad;--red:#b84a4a;--gold:#c7a86a;--green:#77b58a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,-apple-system,sans-serif}
+header{padding:14px 16px;background:#080a0c;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.brand{font-size:17px;letter-spacing:2px;font-weight:900;color:var(--gold)}.sub{color:var(--muted);font-size:10px;letter-spacing:1.5px;margin-top:2px}
+.wrap{max-width:760px;margin:auto;padding:12px;display:grid;gap:10px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.stat{background:var(--panel2);padding:9px;border-radius:8px}.stat small{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.7px}.stat strong{font-size:16px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.tag{font-size:10px;color:var(--gold);border:1px solid #665638;border-radius:20px;padding:3px 8px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--gold);margin:0 0 10px}h3{font-size:14px;margin:0 0 6px}
+p{line-height:1.65;color:#c6cbd0;margin:7px 0}.story{font-size:14px;line-height:1.8;white-space:pre-line}
+button{background:#252c33;color:var(--text);border:1px solid #414b55;border-radius:8px;padding:10px 11px;font:600 12px system-ui;cursor:pointer;text-align:left}
+button:active{background:#37424b}button.primary{background:#5c3032;border-color:#8c484a}button:disabled{opacity:.4}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}.actions button{min-height:44px}
+.meter{height:6px;background:#30363d;border-radius:10px;overflow:hidden;margin-top:6px}.meter span{display:block;height:100%;background:var(--green)}
+.person{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid #2b3137}.person small{display:block;color:var(--muted);margin-top:3px}
+.log{max-height:155px;overflow:auto;font-size:11px;color:var(--muted);line-height:1.6}.log div{border-bottom:1px solid #252a30;padding:4px 0}
+footer{display:flex;gap:6px;flex-wrap:wrap}footer button{flex:1;text-align:center}
+input,select{background:#101419;border:1px solid var(--line);border-radius:7px;color:var(--text);padding:10px;width:100%;margin:5px 0}
+#setup{display:grid;gap:8px}.hidden{display:none!important}
+@media(max-width:420px){.stats{grid-template-columns:repeat(2,1fr)}.actions{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="brand">MAFIA <span style="color:#eee">/ BLOOD & LOYALTY</span></div><div class="sub">A TEXT-BASED CRIME FAMILY RPG • FICTIONAL STORY</div></header>
+<div class="wrap">
+<section class="panel" id="setup">
+<h2>Mulai kisahmu</h2>
+<p>Kota fiktif Bellavita sedang terpecah oleh konflik keluarga. Pilihanmu menentukan siapa yang dipercaya, siapa yang berkuasa, dan masa depan keluarga.</p>
+<label>Nama karakter<input id="playerName" maxlength="18" value="Rafael Moretti"></label>
+<label>Latar belakang<select id="origin"><option value="street">Anak jalanan — +Reputasi</option><option value="family">Keluarga lama — +Loyalitas</option><option value="business">Keluarga pengusaha — +Uang</option></select></label>
+<button class="primary" onclick="startGame()">MULAI CERITA</button>
+</section>
+<div id="game" class="hidden">
+<section class="panel"><div class="row"><div><h3 id="name">Rafael Moretti</h3><div class="sub" id="rank">Anggota Baru</div></div><span class="tag" id="day">HARI 1 • PAGI</span></div>
+<div class="stats" style="margin-top:10px">
+<div class="stat"><small>Uang</small><strong id="money">$250</strong></div><div class="stat"><small>Reputasi</small><strong id="rep">10</strong></div><div class="stat"><small>Pengaruh</small><strong id="influence">0</strong></div><div class="stat"><small>Energi</small><strong id="energy">100</strong><div class="meter"><span id="energybar" style="width:100%"></span></div></div><div class="stat"><small>Loyalitas</small><strong id="loyalty">50</strong><div class="meter"><span id="loyaltybar" style="width:50%"></span></div></div><div class="stat"><small>Hubungan</small><strong id="relation">Netral</strong></div>
+</div></section>
+<section class="panel"><h2>Bab cerita</h2><div class="row"><h3 id="chapter">Bab 1 — Pintu Masuk</h3><span class="tag" id="missionTag">MISI AKTIF</span></div><p class="story" id="story"></p><div class="actions" id="choices"></div></section>
+<section class="panel"><h2>Keluarga & kontak</h2><div id="people"></div></section>
+<section class="panel"><h2>Aktivitas harian</h2><div class="actions">
+<button onclick="activity('work')">💼 Kerja di bisnis keluarga (+uang)</button><button onclick="activity('train')">🥊 Latihan (+kemampuan)</button><button onclick="activity('social')">🍷 Temui kontak (+relasi)</button><button onclick="activity('rest')">🛏 Istirahat (+energi)</button><button onclick="activity('manage')">🗺 Kelola pengaruh (+pengaruh)</button><button onclick="activity('charity')">🤝 Bantu warga (+loyalitas)</button>
+</div></section>
+<section class="panel"><h2>Catatan perjalanan</h2><div class="log" id="log"></div></section>
+<footer><button onclick="saveGame()">💾 Simpan</button><button onclick="loadGame()">📂 Muat</button><button onclick="showProfile()">👤 Profil</button><button onclick="resetGame()">↻ Mulai ulang</button></footer>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let s=null,chapterIndex=0,people=[],logs=[];
+const chapters=[
+{title:'Bab 1 — Pintu Masuk',story:'Malam turun di Bellavita. Di ruang belakang restoran keluarga Moretti, Don Vittorio menatapmu dengan tenang.\n\n“Dunia ini dibangun dari kepercayaan. Buktikan kau pantas mendapat tempat.”\n\nSebuah tugas sederhana menantimu: bantu keluarga menyelesaikan perselisihan dengan pemilik restoran yang sedang kesulitan.',choices:[['Tawarkan bantuan dan dengarkan masalahnya','kind'],['Bicarakan kesepakatan dengan tenang','deal'],['Minta Don Vittorio menjelaskan lebih dulu','ask']]},
+{title:'Bab 2 — Nama yang Dikenal',story:'Kabar tentang sikapmu mulai menyebar. Luca, tangan kanan Don, mengajakmu bertemu di kafe. Ia memperingatkan bahwa keluarga rival, keluarga Vescari, sedang mencari sekutu.\n\nKau harus menentukan langkah berikutnya dengan hati-hati.',choices:[['Bangun hubungan dengan Luca','luca'],['Temui warga dan dengar kabar kota','town'],['Fokus pada bisnis keluarga','business']]},
+{title:'Bab 3 — Ujian Kepercayaan',story:'Sebuah rumor pengkhianatan mengguncang keluarga. Tidak ada bukti yang jelas, hanya kabar yang saling bertentangan. Don Vittorio meminta pendapatmu.\n\nPilihanmu dapat menjaga keluarga tetap bersatu—atau membuat kepercayaan retak.',choices:[['Sarankan penyelidikan yang adil','fair'],['Minta semua pihak bicara bersama','talk'],['Tunda keputusan sampai fakta jelas','wait']]},
+{title:'Bab 4 — Bayang Rival',story:'Keluarga Vescari menawarkan pertemuan damai. Di sisi lain, beberapa anggota keluarga Moretti ingin menunjukkan kekuatan. Ketegangan terasa di seluruh kota.\n\nJalan diplomasi atau sikap tegas? Keputusan ini akan membentuk reputasimu.',choices:[['Terima pertemuan damai','peace'],['Tegaskan batas dengan cara non-kekerasan','firm'],['Minta Don memimpin negosiasi','don']]},
+{title:'Bab 5 — Pewaris Pilihan',story:'Setelah melewati berbagai ujian, Don Vittorio memanggilmu ke ruang kerjanya. Keluarga membutuhkan pemimpin yang mampu menjaga keseimbangan antara ambisi dan loyalitas.\n\nKisahmu memasuki babak baru. Apa yang akan kau jadikan warisan?',choices:[['Pilih persatuan keluarga','unity'],['Pilih membangun bisnis legal','legacy'],['Pilih pengaruh dan diplomasi','power']]}
+];
+const rankNames=['Anggota Baru','Associate','Soldato','Caporegime','Underboss','Don'];
+function startGame(){s={name:$('playerName').value.trim()||'Rafael',origin:$('origin').value,day:1,money:250,rep:10,influence:0,energy:100,loyalty:50,relation:0,skill:1,chapter:0,done:{},ending:false};if(s.origin==='street')s.rep+=10;if(s.origin==='family')s.loyalty+=15;if(s.origin==='business')s.money+=150;people=[{name:'Don Vittorio Moretti',role:'Don • Pemimpin keluarga',rel:55},{name:'Luca Bellini',role:'Consigliere • Penasihat',rel:40},{name:'Sofia Moretti',role:'Penghubung bisnis',rel:45},{name:'Enzo Vescari',role:'Rival • Keluarga Vescari',rel:20}];logs=[];chapterIndex=0;$('setup').classList.add('hidden');$('game').classList.remove('hidden');log('Kisah dimulai di Bellavita.');render();}
+function rank(){let n=s.rep+s.influence*2;return rankNames[Math.min(5,Math.floor(n/65))]}
+function render(){if(!s)return;$('name').textContent=s.name;$('rank').textContent=rank();$('day').textContent='HARI '+s.day+' • '+(['PAGI','SIANG','SORE','MALAM'][(s.day-1)%4]);$('money').textContent='$'+s.money;$('rep').textContent=s.rep;$('influence').textContent=s.influence;$('energy').textContent=s.energy;$('energybar').style.width=s.energy+'%';$('loyalty').textContent=s.loyalty;$('loyaltybar').style.width=s.loyalty+'%';$('relation').textContent=s.relation>=50?'Dipercaya':s.relation>=15?'Bersahabat':s.relation<=-20?'Bermusuhan':'Netral';let c=chapters[Math.min(s.chapter,chapters.length-1)];$('chapter').textContent=c.title;$('story').textContent=c.story;$('missionTag').textContent=s.ending?'EPILOG':'MISI AKTIF';$('choices').innerHTML='';if(!s.ending)c.choices.forEach(([label,key])=>{let b=document.createElement('button');b.textContent=label;b.onclick=()=>choose(key);$('choices').appendChild(b)});else{let b=document.createElement('button');b.className='primary';b.textContent='Mainkan hari berikutnya';b.onclick=()=>{s.ending=false;s.chapter=0;advance();render()};$('choices').appendChild(b)}$('people').innerHTML=people.map(p=>'<div class="person"><div><b>'+p.name+'</b><small>'+p.role+'</small></div><span class="tag">Relasi '+p.rel+'</span></div>').join('');$('log').innerHTML=logs.slice(-40).reverse().map(x=>'<div>'+x+'</div>').join('');}
+function choose(key){if(s.energy<8){log('Energi terlalu rendah untuk mengambil keputusan besar. Istirahat dulu.');render();return}let delta={money:0,rep:0,influence:0,energy:-8,loyalty:0,relation:0};let text='';
+const map={
+kind:['Kau mendengarkan dan membantu mencari solusi yang adil. Warga menghargai sikapmu.',{loyalty:8,rep:4,relation:5}],
+deal:['Kau mengusulkan kesepakatan yang menguntungkan kedua pihak.',{money:80,influence:5,relation:3}],
+ask:['Kau memilih memahami situasi sebelum bertindak. Don menghargai kehati-hatianmu.',{loyalty:5,influence:3,relation:4}],
+luca:['Luca mulai melihatmu sebagai rekan yang dapat diandalkan.',{relation:10,influence:6,loyalty:4}],
+town:['Kau menghabiskan waktu bersama warga dan mendengar kebutuhan mereka.',{loyalty:10,rep:6,relation:3}],
+business:['Kau membantu memperbaiki jalannya bisnis keluarga secara sah.',{money:120,influence:8,rep:4}],
+fair:['Kau meminta fakta diperiksa dengan adil, tanpa menuduh siapa pun.',{loyalty:12,rep:8,relation:5}],
+talk:['Pertemuan terbuka meredakan ketegangan di antara anggota keluarga.',{loyalty:10,relation:8,influence:4}],
+wait:['Kau menolak mengambil keputusan terburu-buru. Sikap sabar menjaga kepercayaan.',{loyalty:6,rep:5,influence:3}],
+peace:['Kau menerima dialog damai. Kedua keluarga sepakat menjaga komunikasi.',{influence:12,rep:8,relation:10,loyalty:8}],
+firm:['Kau menyampaikan batas dengan tegas, tetap menjaga pertemuan berlangsung damai.',{rep:10,influence:8,loyalty:3}],
+don:['Don memimpin perundingan dan memberimu tanggung jawab mendukungnya.',{loyalty:8,influence:10,relation:6}],
+unity:['Kau menyatakan bahwa persatuan dan kepercayaan adalah warisan terpenting.',{loyalty:15,rep:12,influence:8}],
+legacy:['Kau ingin keluarga tumbuh melalui bisnis legal dan kesejahteraan kota.',{money:250,rep:15,loyalty:10,influence:10}],
+power:['Kau memilih memperluas pengaruh melalui hubungan dan diplomasi.',{influence:20,rep:12,relation:8}]
+};[text,delta]=map[key]||['Keputusan dicatat.',delta];apply(delta);log(text);advance();if(s.chapter>=chapters.length){s.ending=true;log('EPILOG: Bellavita mengingat namamu. Masa depan keluarga ditentukan oleh pilihan dan hubungan yang kau bangun.')}render();}
+function apply(d){for(let k in d){if(s[k]!==undefined)s[k]=Math.max(0,Math.min(k==='energy'||k==='loyalty'?100:999999,s[k]+d[k]));}people.forEach(p=>{if(p.name.includes('Vittorio'))p.rel=Math.min(100,p.rel+(d.loyalty||0)*.4);if(p.name.includes('Luca'))p.rel=Math.min(100,p.rel+(d.relation||0)*.5);});}
+function advance(){s.day++;s.energy=Math.min(100,s.energy+12);s.money=Math.max(0,s.money-10);if(s.day%5===0){s.rep+=2;log('Hari berlalu. Reputasimu tumbuh sedikit demi sedikit.')}if(s.chapter<chapters.length-1)s.chapter++;else s.chapter=chapters.length-1;}
+function activity(type){if(s.energy<15&&type!=='rest'){log('Energi hampir habis. Pilih istirahat.');render();return}let msg='',d={energy:-15};switch(type){case'work':d.money=100;d.rep=2;msg='Kau menjalankan tugas di bisnis keluarga. Pendapatan bertambah.';break;case'train':d.rep=3;d.energy=-20;s.skill++;msg='Latihan meningkatkan disiplin dan kemampuanmu.';break;case'social':d.relation=8;d.loyalty=3;msg='Pertemuan santai memperkuat hubungan dengan kontak.';break;case'rest':d.energy=45;msg='Kau beristirahat dan memulihkan energi.';break;case'manage':d.influence=5;d.money=-30;msg='Kau mengatur jaringan dan urusan keluarga secara abstrak; pengaruh meningkat.';break;case'charity':d.loyalty=8;d.rep=3;d.money=-40;msg='Keluarga membantu komunitas lokal. Warga memberi respons positif.';break;}apply(d);log(msg);advance();render();}
+function log(t){logs.push('Hari '+(s?s.day:1)+': '+t)}
+function saveGame(){if(!s){alert('Mulai permainan dulu.');return}try{localStorage.setItem('mafia-blood-loyalty-save',JSON.stringify({s,people,logs}));alert('Game tersimpan di perangkat.')}catch(e){alert('Tidak dapat menyimpan pada browser ini.')}}
+function loadGame(){try{let v=JSON.parse(localStorage.getItem('mafia-blood-loyalty-save'));if(!v){alert('Save belum tersedia.');return}s=v.s;people=v.people;logs=v.logs||[];$('setup').classList.add('hidden');$('game').classList.remove('hidden');render();alert('Save berhasil dimuat.')}catch(e){alert('Data save tidak terbaca.')}}
+function showProfile(){if(!s)return;alert('PROFIL\nNama: '+s.name+'\nPangkat: '+rank()+'\nHari: '+s.day+'\nReputasi: '+s.rep+'\nPengaruh: '+s.influence+'\nLoyalitas: '+s.loyalty+'\nKemampuan: '+s.skill)}
+function resetGame(){if(confirm('Mulai kisah baru? Progress saat ini akan diganti.')){$('setup').classList.remove('hidden');$('game').classList.add('hidden');s=null}}
+</script>
+</body></html>
