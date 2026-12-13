@@ -23,13 +23,13 @@ button:active{background:#385264}button:disabled{opacity:.35}
 #intro{max-width:420px;background:#1b2934;border:1px solid #657d8c;border-radius:14px;padding:18px;text-align:center;box-shadow:0 10px 35px #0008}
 #intro h1{color:var(--gold);margin:0 0 8px}#intro p{color:#bdcbd4;font-size:13px;line-height:1.55}
 #intro button{font-size:14px;padding:12px 20px}
-#hint{position:absolute;top:8px;left:8px;background:#101820cc;border-radius:6px;padding:5px 8px;font-size:10px;color:#dce8dd;pointer-events:none}
+#hint{position:absolute;top:8px;left:8px;background:#101820cc;border-radius:6px;padding:5px 8px;font-size:10px;color:#dce8dd;pointer-events:none}\n#zoomControls{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:5px;z-index:2}#zoomControls button{width:35px;height:35px;padding:0;font-size:20px;background:#101820dd;border-color:#8ca4b5}#zoomLabel{background:#101820dd;border-radius:6px;text-align:center;font-size:10px;padding:4px;color:#f0c76b}
 @media(max-width:620px){main{grid-template-columns:minmax(0,1fr) 138px}.section{padding:6px}.buttons{grid-template-columns:1fr}.resources{gap:5px;font-size:10px}header{padding:0 6px}.logo{font-size:12px}button{font-size:10px;padding:6px 3px}.bottom{padding:5px;grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <header><div class="logo">⚔ KINGDOM FRONTIERS</div><div class="resources"><span class="res">🌲 <b id="wood">180</b></span><span class="res">🪨 <b id="stone">120</b></span><span class="res">🪙 <b id="gold">220</b></span><span class="res">🌾 <b id="food">160</b></span><span class="res">👥 <b id="pop">4/30</b></span></div></header>
-<main><div id="field"><canvas id="game"></canvas><div id="hint">Tap unit untuk pilih • Tap tanah untuk bergerak</div>
+<main><div id="field"><canvas id="game"></canvas><div id="hint">Tap unit untuk pilih • Tap tanah untuk bergerak • Pinch untuk zoom</div><div id="zoomControls"><button id="zoomIn" aria-label="Zoom in">+</button><div id="zoomLabel">100%</div><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomReset" aria-label="Reset zoom" style="font-size:11px">1:1</button></div>
 <div id="overlay"><div id="intro"><h1>KINGDOM FRONTIERS</h1><p>Bangun kerajaan, kumpulkan sumber daya, latih pasukan, dan bertahan dari rival AI. Pilih unit lalu tap lokasi. Tap musuh untuk menyerang. Game strategi real-time, ramah layar sentuh.</p><p>🎯 Misi: hancurkan markas rival sebelum markasmu tumbang.</p><button id="start">MULAI PERMAINAN</button></div></div>
 </div>
 <aside>
@@ -42,12 +42,12 @@ button:active{background:#385264}button:disabled{opacity:.35}
 (function(){
 const cv=document.getElementById('game'),ctx=cv.getContext('2d'),field=document.getElementById('field');
 const $=id=>document.getElementById(id);
-let W=0,H=0,scale=1,paused=true,started=false,speed=1,frame=0,selected=null,mode='',message='Siapkan ekonomi kerajaanmu.',won=false,lost=false;
+let W=0,H=0,scale=1,zoom=1,paused=true,started=false,speed=1,frame=0,selected=null,mode='',message='Siapkan ekonomi kerajaanmu.',won=false,lost=false;
 const world={w:1000,h:700};
 let resources={wood:180,stone:120,gold:220,food:160},popCap=30;
 let units=[],buildings=[],trees=[],rocks=[],berries=[],enemyUnits=[],enemyBuildings=[],nextId=1,enemyTimer=0;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-function resize(){W=cv.clientWidth;H=cv.clientHeight;cv.width=Math.floor(W*devicePixelRatio);cv.height=Math.floor(H*devicePixelRatio);ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);scale=Math.min(W/world.w,H/world.h);draw()}
+function resize(){W=cv.clientWidth;H=cv.clientHeight;cv.width=Math.floor(W*devicePixelRatio);cv.height=Math.floor(H*devicePixelRatio);ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);scale=Math.min(W/world.w,H/world.h)*zoom;draw()}
 window.addEventListener('resize',resize);
 function entity(type,x,y,team='player'){return {id:nextId++,type,x,y,team,hp:unitStats[type]?.hp||buildingStats[type]?.hp||100,maxhp:unitStats[type]?.hp||buildingStats[type]?.hp||100,selected:false,task:'idle',target:null,cd:0}}
 const unitStats={worker:{hp:50,damage:3,range:18,rate:1,speed:48,cost:{food:50},label:'Pekerja',emoji:'🧑‍🌾'},soldier:{hp:110,damage:15,range:22,rate:.8,speed:38,cost:{food:70,gold:35},label:'Prajurit',emoji:'🛡'},archer:{hp:65,damage:11,range:105,rate:1.1,speed:40,cost:{food:55,gold:50},label:'Pemanah',emoji:'🏹'}};
@@ -93,11 +93,17 @@ if(type){if(totalPop()>=popCap){say('Populasi penuh. Bangun rumah.');return}if(!
 if(cmd==='gatherwood'||cmd==='gatherstone'||cmd==='gatherfood'){e.task=cmd;e.target=null;say('Pekerja mulai mengumpulkan sumber daya.')}
 if(cmd==='farmwork'){e.task='farmwork';say('Ladang menghasilkan makanan.')}
 renderUI()}
-cv.addEventListener('pointerdown',ev=>{if(!started||paused||won||lost)return;const rect=cv.getBoundingClientRect(),x=(ev.clientX-rect.left)/scale+(world.w-W/scale)/2,y=(ev.clientY-rect.top)/scale+(world.h-H/scale)/2;const pos={x,y};
+const activePointers=new Map();let pinchStart=0,pinchZoom=1,pinchActive=false;
+function updateZoom(v){zoom=clamp(v,.65,2.8);scale=Math.min(W/world.w,H/world.h)*zoom;$('zoomLabel').textContent=Math.round(zoom*100)+'%';draw()}
+$('zoomIn').onclick=()=>updateZoom(zoom+.15);$('zoomOut').onclick=()=>updateZoom(zoom-.15);$('zoomReset').onclick=()=>updateZoom(1);
+cv.addEventListener('pointerdown',ev=>{activePointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});if(activePointers.size===2){pinchActive=true;const pts=[...activePointers.values()];pinchStart=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);pinchZoom=zoom;ev.preventDefault();return}if(pinchActive||!started||paused||won||lost)return;const rect=cv.getBoundingClientRect(),x=(ev.clientX-rect.left)/scale+(world.w-W/scale)/2,y=(ev.clientY-rect.top)/scale+(world.h-H/scale)/2;const pos={x,y};
 if(mode.startsWith('place:')){const type=mode.split(':')[1],cost=buildingStats[type].cost;if(!afford(cost)){say('Resource kurang untuk bangun.');return}if(buildings.some(b=>dist(b,pos)<48)){say('Lokasi terlalu dekat bangunan.');return}pay(cost);addBuilding(type,x,y);mode='';selected=buildings[buildings.length-1];say(buildingStats[type].label+' selesai dibangun.');renderUI();return}
 if(mode==='move'){if(selected){selected.task='move';selected.target=pos}mode='';renderUI();return}
 if(mode==='attack'){if(selected){let enemy=[...enemyUnits,...enemyBuildings].find(e=>dist(e,pos)<40);if(enemy){selected.task='attack';selected.target=enemy}else say('Tap musuh yang ingin diserang.')}mode='';renderUI();return}
 let all=[...units,...buildings,...enemyUnits,...enemyBuildings];let hit=all.filter(e=>dist(e,pos)<(buildingStats[e.type]?36:20)).sort((a,b)=>dist(a,pos)-dist(b,pos))[0];selected=hit||null;mode='';renderUI();});
+cv.addEventListener('pointermove',ev=>{if(!activePointers.has(ev.pointerId))return;activePointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});if(activePointers.size>=2){const pts=[...activePointers.values()];const d=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);if(pinchStart>0)updateZoom(pinchZoom*d/pinchStart);pinchActive=true;ev.preventDefault()}});
+function endPointer(ev){activePointers.delete(ev.pointerId);if(activePointers.size<2){pinchStart=0;if(activePointers.size===0)pinchActive=false}}
+cv.addEventListener('pointerup',endPointer);cv.addEventListener('pointercancel',endPointer);
 function tick(dt){if(paused||!started||won||lost)return;frame+=dt;enemyTimer+=dt;
 for(let u of units){if(u.cd>0)u.cd-=dt;if(u.task==='move'&&u.target){moveTo(u,u.target,dt);if(dist(u,u.target)<4){u.task='idle';u.target=null}}
 if(u.type==='worker'&&u.task.startsWith('gather')){let key=u.task==='gatherwood'?'wood':u.task==='gatherstone'?'stone':'food',pool=key==='wood'?trees:key==='stone'?rocks:berries;if(!u.target||!pool.includes(u.target)||u.target.hp<=0||u.target.amount<=0){u.target=pool.filter(n=>n.hp>0&&(n.amount===undefined||n.amount>0)).sort((a,b)=>dist(u,a)-dist(u,b))[0]}if(u.target){moveTo(u,u.target,dt);if(dist(u,u.target)<25){resources[key]+=dt*5;if(u.target.amount!==undefined)u.target.amount-=dt*5;else u.target.hp-=dt*8}}}
